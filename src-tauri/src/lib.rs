@@ -11,6 +11,7 @@ mod commands;
 mod db;
 mod imap;
 mod logging;
+mod netz;
 mod oauth;
 mod pfade;
 mod schluesselbund;

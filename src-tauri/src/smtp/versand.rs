@@ -10,6 +10,8 @@ use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Certificate, Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
+use crate::netz::tcp_verbinden;
+
 /// Anmeldeart für den Versand: Passwort oder Microsoft-Token (M6).
 pub enum Anmeldung<'a> {
     Passwort(&'a str),
@@ -58,7 +60,7 @@ async fn senden_mit(
     anmeldung: &Anmeldung<'_>,
     nachricht: Message,
 ) -> Result<()> {
-    let transport = transport(host, port, benutzer, anmeldung)?;
+    let transport = transport(host, port, benutzer, anmeldung).await?;
     transport
         .send(nachricht)
         .await
@@ -69,7 +71,7 @@ async fn senden_mit(
 
 /// Nur Verbindung + Anmeldung testen (für die Konto-Einrichtung).
 pub async fn probe(host: &str, port: u16, benutzer: &str, passwort: &str) -> Result<()> {
-    let transport = transport(host, port, benutzer, &Anmeldung::Passwort(passwort))?;
+    let transport = transport(host, port, benutzer, &Anmeldung::Passwort(passwort)).await?;
     let ok = transport
         .test_connection()
         .await
@@ -84,7 +86,7 @@ pub async fn probe(host: &str, port: u16, benutzer: &str, passwort: &str) -> Res
 /// Microsoft-Token statt Passwort (M6). Wie `probe` wird hier nicht
 /// angemeldet, nur Erreichbarkeit und TLS geprüft.
 pub async fn probe_mit_token(host: &str, port: u16, benutzer: &str, token: &str) -> Result<()> {
-    let transport = transport(host, port, benutzer, &Anmeldung::MicrosoftToken(token))?;
+    let transport = transport(host, port, benutzer, &Anmeldung::MicrosoftToken(token)).await?;
     let ok = transport
         .test_connection()
         .await
@@ -95,7 +97,7 @@ pub async fn probe_mit_token(host: &str, port: u16, benutzer: &str, token: &str)
     Ok(())
 }
 
-fn transport(
+async fn transport(
     host: &str,
     port: u16,
     benutzer: &str,
@@ -116,8 +118,24 @@ fn transport(
         Tls::Required(tls_params) // STARTTLS, niemals unverschlüsselt
     };
 
+    // Happy-Eyeballs-Vorlauf (RFC 8305): Lettre arbeitet die DNS-Adressen
+    // strikt nacheinander ab (bis zu 60 s pro Adresse), ein toter Adresstyp
+    // (z. B. kaputtes IPv6 im WLAN) blockiert den Versand also lange. Also
+    // entscheidet vorab der Wettlauf aus `netz`, welcher Anlauf überhaupt
+    // verbindet, und Lettre greift direkt die gewonnene IP. TLS bleibt
+    // unangetastet: SNI und Zertifikatsprüfung kommen aus `TlsParameters`
+    // (echter Hostname), nicht von der Verbindungsadresse. Cost: die
+    // Verbindung wird einmal doppelt angelegt (Vorlauf-Stream wird
+    // verworfen, Lettre verbindet neu) — ein zusätzlicher Handshake.
+    let anlauf = tcp_verbinden(host, port).await?;
+    let ziel = anlauf
+        .peer_addr()
+        .context("Gegenstelle der Vorlauf-Verbindung ermitteln")?
+        .ip();
+    drop(anlauf);
+
     Ok(
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(ziel.to_string())
             .port(port)
             .tls(tls)
             .credentials(geheimnis(benutzer, anmeldung))
