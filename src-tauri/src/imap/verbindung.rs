@@ -507,10 +507,7 @@ fn auf_tcp_stream(
         tokio::task::JoinError,
     >,
 ) -> Result<TcpStream> {
-    match join {
-        Ok(inneres) => inneres,
-        Err(bei) => Err(anyhow!("{bei}")),
-    }
+    join.map_err(|bei| anyhow!("{bei}")).and_then(|inner| inner)
 }
 
 /// Baut die TCP-Verbindung Happy-Eyeballs-artig auf (RFC 8305): IPv4 startet
@@ -659,6 +656,48 @@ mod tests {
         let (v4, v6) = familien_trennen(&nur_v4);
         assert_eq!(v4.len(), 1);
         assert!(v6.is_empty());
+    }
+
+    /// Rauchtest für die Anlauf-Wettlauf-Logik: Ein Port, den wirklich eine
+    /// Adressfamilie erreicht, muss gewinnen — auch wenn die andere Familie
+    /// sofort scheitert. Löst `localhost` zu beiden Familien auf (üblich auf
+    /// Linux), läuft der IPv6-Anlauf an und scheitert umgehend (Verbindung
+    /// verweigert) — der IPv4-Anlauf zum Hörer muss das Rennen gewinnen.
+    /// Löst `localhost` nur zu einer Familie auf, läuft der serielle Pfad;
+    /// der Test schlägt auch dann nicht fehl.
+    #[tokio::test]
+    async fn tcp_verbinden_gewinnt_erreichbare_familie() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("Test-Hörer binden");
+        let port = listener.local_addr().expect("lokale Adresse").port();
+
+        let stream = tcp_verbinden("localhost", port).await.expect("verbinden");
+        assert_eq!(
+            stream.peer_addr().expect("Gegenstelle").is_ipv4(),
+            listener.local_addr().expect("lokale Adresse").is_ipv4(),
+            "genommene Verbindung gehört zur Familie des Hörers"
+        );
+    }
+
+    /// Verweigern beide Adressfamilien sofort die Verbindung, muss das mit
+    /// einer verständlichen Fehlermeldung enden — ohne Hängen und ohne
+    /// Panik. Der abgebaute Test-Hörer macht den Port unerreichbar.
+    #[tokio::test]
+    async fn tcp_verbinden_scheitert_verstaendlich_wenn_beide_familien_verweigern() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("Test-Hörer binden");
+        let port = listener.local_addr().expect("lokale Adresse").port();
+        drop(listener);
+
+        let fehler = tcp_verbinden("localhost", port)
+            .await
+            .expect_err("verbinden");
+        assert!(
+            fehler.to_string().contains("nicht erreichbar"),
+            "unerwartete Meldung: {fehler}"
+        );
     }
 
     #[test]
