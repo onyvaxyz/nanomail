@@ -4,7 +4,36 @@ Lebendes Übersichtsdokument. Wird nach jedem Meilenstein aktualisiert.
 Regel: **Ein Meilenstein nach dem anderen, jeder wird von Philipp getestet
 und freigegeben, bevor der nächste beginnt.**
 
-Stand: 2026-10-05
+Stand: 2026-11-30
+
+## Bedienkomfort: Verfassen, Suche, Konto-Hinweis (November 2026)
+
+Aus einer Bedienungs-Bestandsaufnahme (reine Oberfläche, kein Redesign).
+Umgesetzt (JS-Syntax und Chromium-Browsertests grün; die WebKit-Variante
+läuft hier mangels System-Bibliotheken nicht, nur in der CI):
+
+- **Verfassen — kein Fehlversand mehr:** Enter in An/Cc/Betreff springt zum
+  nächsten Feld (zuletzt in den Text). Gesendet wird per Knopf oder
+  **Strg+Enter**; **Strg+S** speichert den Entwurf, **Esc** schließt.
+- **Ungespeicherter Text geht nicht mehr verloren:** Jedes Schließen
+  (Kreuz, Abbrechen, Esc) fragt nach, wenn sich seit dem Öffnen etwas
+  geändert hat. Dafür neue Fenster-Berechtigung `core:window:allow-destroy`.
+- **Mail ohne Betreff:** Rückfrage vor dem Senden.
+- **Rückmeldung:** „Speichere …“ am Entwurf-Knopf, danach „✓ Entwurf
+  gespeichert“ in der Statuszeile des Hauptfensters; Fehlertext im
+  Verfassen-Fenster wird von Screenreadern vorgelesen. Bei ungültiger
+  Empfängeradresse springt der Cursor ins Feld „An“.
+- **Suche:** `/` oder Strg+F springt ins Suchfeld; bei einem Zeichen
+  Hinweis „mindestens 2 Zeichen“; „Keine Treffer in diesem Ordner.“
+- **Konten mit gleicher Domain:** Ab zwei Konten derselben Domain steht
+  der Kontoname klein unter dem Icon (gleiches Favicon war nicht zu
+  unterscheiden).
+- Start-Fokus im Verfassen-Fenster war bereits vorhanden (leer → „An“,
+  Antwort → Text).
+
+Noch offen aus der Liste: **Löschen rückgängig machen** — braucht einen
+neuen Backend-Befehl (die Mail bekommt im Papierkorb eine neue Server-ID
+und muss dort wiedergefunden werden), daher ein eigener Schritt.
 
 ## Sammel-Löschen, Befehls-Aufteilung, JS-Helfer (Oktober 2026)
 

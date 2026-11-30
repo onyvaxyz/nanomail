@@ -306,6 +306,13 @@ function kontenLeisteAnzeigen() {
   if (gezogenesKontoId !== null) return;
   const bereich = el("konten-bereich");
   bereich.innerHTML = "";
+  // Teilen sich mehrere Konten eine Domain, haben sie dasselbe Favicon —
+  // dann steht der Kontoname als kleiner Hinweis unter dem Icon.
+  const domain = (konto) => konto.email.split("@").pop().toLowerCase();
+  const domainAnzahl = new Map();
+  for (const konto of zustand.konten) {
+    domainAnzahl.set(domain(konto), (domainAnzahl.get(domain(konto)) || 0) + 1);
+  }
   for (const konto of zustand.konten) {
     const knopf = document.createElement("button");
     knopf.className = "konto-icon";
@@ -314,6 +321,12 @@ function kontenLeisteAnzeigen() {
     if (konto.id === zustand.aktivesKontoId) knopf.classList.add("aktiv");
     knopf.title = `${konto.name} · ${konto.email}`;
     knopf.appendChild(avatarElement(konto.name, konto.email, "avatar-konto"));
+    if (domainAnzahl.get(domain(konto)) > 1) {
+      const hinweis = document.createElement("span");
+      hinweis.className = "konto-icon-name";
+      hinweis.textContent = konto.name;
+      knopf.appendChild(hinweis);
+    }
 
     // Abzeichen zeigt nur die ungelesenen Mails im Posteingang — nicht die
     // Summe aller Ordner (Spam/Papierkorb würden die Zahl aufblähen).
@@ -691,6 +704,7 @@ el("suche-feld").addEventListener("input", () => {
     const eingabe = el("suche-feld").value.trim();
     if (eingabe.length < 2) {
       sucheBeenden();
+      if (eingabe.length === 1) status("Zum Suchen bitte mindestens 2 Zeichen eingeben.");
     } else {
       zustand.suchbegriff = eingabe;
       sucheAusfuehren();
@@ -703,6 +717,20 @@ el("suche-feld").addEventListener("keydown", (ereignis) => {
     el("suche-feld").value = "";
     sucheBeenden();
   }
+});
+
+// „/“ oder Strg+F springt ins Suchfeld — nie beim Tippen in Feldern, bei
+// geöffnetem Dialog oder wenn das Suchfeld gerade nicht sichtbar ist.
+document.addEventListener("keydown", (ereignis) => {
+  const ziel = ereignis.target;
+  const strgF = (ereignis.ctrlKey || ereignis.metaKey) && ereignis.key.toLowerCase() === "f";
+  const schraeg = ereignis.key === "/" && !ereignis.ctrlKey && !ereignis.metaKey && !ereignis.altKey;
+  if (!strgF && !schraeg) return;
+  if (document.querySelector("dialog[open]") || el("suche-feld").offsetParent === null) return;
+  if (!strgF && ziel instanceof Element && ziel.closest("input, textarea, select, [contenteditable]")) return;
+  ereignis.preventDefault();
+  el("suche-feld").focus();
+  el("suche-feld").select();
 });
 
 function sucheBeenden() {
@@ -727,7 +755,7 @@ async function sucheAusfuehren() {
     const behaelter = el("mail-eintraege");
     behaelter.innerHTML = "";
     if (treffer.length === 0) {
-      leerzustand(behaelter, "magnifying-glass", "Keine Treffer.");
+      leerzustand(behaelter, "magnifying-glass", "Keine Treffer in diesem Ordner.");
     } else {
       for (const mail of treffer) behaelter.appendChild(mailEintrag(mail, mail.ordner_name));
     }
@@ -1326,6 +1354,12 @@ listen("ordner:aktualisiert", async () => {
 });
 
 // Nach dem Senden aus einem Verfassen-Fenster: Ansicht auffrischen.
+listen("entwurf:gespeichert", () => {
+  status("✓ Entwurf gespeichert.", "ok");
+  kontenAnzeigen();
+  if (zustand.aktiverOrdnerId) listeNeuLaden();
+});
+
 listen("mail:gesendet", () => {
   status("✓ Mail gesendet.", "ok");
   kontenAnzeigen();

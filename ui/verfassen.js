@@ -341,8 +341,27 @@ document.addEventListener("keydown", (ereignis) => {
     emojiAuswahlUmschalten();
   } else if (ereignis.key === "Escape" && emojiAuswahlSichtbar()) {
     emojiAuswahlSchliessen();
+  } else if (ereignis.key === "Escape" && !ereignis.defaultPrevented && !el("senden-knopf").disabled) {
+    aktuellesFenster.close(); // fragt bei ungespeichertem Text nach (siehe unten)
   }
 });
+
+// Strg+Enter sendet, Strg+S speichert den Entwurf. Capture-Phase, damit der
+// Editor (der jedes Enter als Absatz nimmt) die Tasten nicht vorher schluckt.
+document.addEventListener(
+  "keydown",
+  (ereignis) => {
+    if (!(ereignis.ctrlKey || ereignis.metaKey)) return;
+    const taste = ereignis.key.toLowerCase();
+    if (taste !== "enter" && taste !== "s") return;
+    ereignis.preventDefault();
+    ereignis.stopPropagation();
+    if (el("senden-knopf").disabled || el("entwurf-knopf").disabled) return;
+    if (taste === "enter") el("verfassen-formular").requestSubmit();
+    else el("entwurf-knopf").click();
+  },
+  true,
+);
 
 // Klick außerhalb schließt die Auswahl.
 document.addEventListener("mousedown", (ereignis) => {
@@ -436,6 +455,7 @@ async function aufbauen() {
     } else {
       formular.elements.an.focus();
     }
+    ausgangsstand = aktuellerStand();
   } catch (f) {
     fehler(String(f));
   }
@@ -541,6 +561,7 @@ function vorschlaegeAnbinden(feld) {
       const wahl = vorschlaege.index >= 0 ? vorschlaege.index : 0;
       vorschlagUebernehmen(vorschlaege.eintraege[wahl].email);
     } else if (ereignis.key === "Escape") {
+      ereignis.preventDefault(); // schließt nur die Vorschläge, nicht das Fenster
       vorschlaegeVerbergen();
     }
   });
@@ -548,6 +569,22 @@ function vorschlaegeAnbinden(feld) {
 
 vorschlaegeAnbinden(el("verfassen-formular").elements.an);
 vorschlaegeAnbinden(el("verfassen-formular").elements.cc);
+
+// Enter in den Kopf-Feldern springt zum nächsten Feld (zuletzt in den Text),
+// statt das Formular abzuschicken. Gesendet wird nur per Knopf oder Strg+Enter.
+// Registriert nach den Vorschlägen: ein dort übernommener Vorschlag hat
+// Enter bereits verbraucht (defaultPrevented).
+{
+  const felder = el("verfassen-formular").elements;
+  const reihenfolge = [felder.an, felder.cc, felder.betreff];
+  reihenfolge.forEach((feld, index) => {
+    feld.addEventListener("keydown", (ereignis) => {
+      if (ereignis.key !== "Enter" || ereignis.defaultPrevented || ereignis.isComposing) return;
+      ereignis.preventDefault();
+      (reihenfolge[index + 1] || el("verfassen-editor")).focus();
+    });
+  });
+}
 
 // ------------------------------------------------------------ Anhänge --
 
@@ -606,6 +643,33 @@ aktuellesFenster.onDragDropEvent((ereignis) => {
 // ------------------------------------------------------------- Senden --
 
 el("abbrechen-knopf").addEventListener("click", () => aktuellesFenster.close());
+
+// Schutz vor versehentlichem Verlust: Jedes Schließen (Kreuz, Abbrechen, Esc,
+// Fenster-Tastenkürzel) läuft hier durch. Verglichen wird mit dem Stand direkt
+// nach dem Aufbau des Fensters; nach Senden/Entwurf ist das Schließen frei.
+let ausgangsstand = null;
+let schliessenErlaubt = false;
+
+function aktuellerStand() {
+  const daten = new FormData(el("verfassen-formular"));
+  return JSON.stringify([
+    daten.get("von"),
+    daten.get("an"),
+    daten.get("cc"),
+    daten.get("betreff"),
+    el("verfassen-editor").innerHTML,
+    zustand.anhaenge,
+  ]);
+}
+
+aktuellesFenster.onCloseRequested((ereignis) => {
+  if (schliessenErlaubt || ausgangsstand === null || aktuellerStand() === ausgangsstand) return;
+  const verwerfen = confirm(
+    "Diese Mail ist noch nicht gesendet und nicht als Entwurf gespeichert.\n\n" +
+      "Trotzdem schließen? Der Text geht dann verloren.",
+  );
+  if (!verwerfen) ereignis.preventDefault();
+});
 
 // ------------------------------------------------- Entwurf speichern --
 
@@ -734,7 +798,9 @@ el("entwurf-knopf").addEventListener("click", async () => {
   const daten = new FormData(el("verfassen-formular"));
   const editor = el("verfassen-editor");
   const knopf = el("entwurf-knopf");
+  const knopfInhalt = [...knopf.childNodes];
   knopf.disabled = true;
+  knopf.textContent = "Speichere …";
   el("verfassen-fehler").classList.add("versteckt");
   try {
     await invoke("entwurf_speichern", {
@@ -751,9 +817,13 @@ el("entwurf-knopf").addEventListener("click", async () => {
         entwurf_von: zustand.entwurfVon, // alter Stand wird ersetzt
       },
     });
+    // Hauptfenster informieren (Statuszeile + Liste), dann schließen.
+    await emit("entwurf:gespeichert", {});
+    schliessenErlaubt = true;
     aktuellesFenster.close();
   } catch (f) {
     fehler(String(f));
+    knopf.replaceChildren(...knopfInhalt);
     knopf.disabled = false;
   }
 });
@@ -762,6 +832,10 @@ el("verfassen-formular").addEventListener("submit", async (ereignis) => {
   ereignis.preventDefault();
   const daten = new FormData(ereignis.target);
   const editor = el("verfassen-editor");
+  if (!String(daten.get("betreff")).trim() && !confirm("Diese Mail hat keinen Betreff.\n\nTrotzdem senden?")) {
+    ereignis.target.elements.betreff.focus();
+    return;
+  }
   const knopf = el("senden-knopf");
   knopf.disabled = true;
   knopf.textContent = "Sende …";
@@ -786,9 +860,12 @@ el("verfassen-formular").addEventListener("submit", async (ereignis) => {
     });
     // Hauptfenster informieren, dann schließen.
     await emit("mail:gesendet", {});
+    schliessenErlaubt = true;
     aktuellesFenster.close();
   } catch (f) {
     fehler(String(f));
+    // Ungültige Empfängeradresse (Meldung kommt vom Backend): Cursor ins Feld.
+    if (String(f).includes("Empfängeradresse")) ereignis.target.elements.an.focus();
     knopf.disabled = false;
     knopf.innerHTML = "";
     knopf.appendChild(icon("paper-plane-tilt"));

@@ -76,6 +76,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       assert.equal(ergebnis.ausgabe, erwartet);
       assert.equal(ergebnis.text, "One\nTwo\nThree\n\n-- \nAnna Beispiel\nNanomail Review");
       await page.locator('input[name="an"]').fill("anna@example.org");
+      await page.locator('input[name="betreff"]').fill("Testbetreff");
       await page.click("#senden-knopf");
       await page.waitForFunction(() => window.testAufrufe.some((aufruf) => aufruf.command === "mail_senden"));
       const aufruf = await page.evaluate(() => window.testAufrufe.find((eintrag) => eintrag.command === "mail_senden"));
@@ -233,6 +234,38 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
     assert.ok(!htmlErgebnis.includes('href="https://example.org/drin"'), htmlErgebnis);
     // Kein HTTP(S)-Link: bleibt reiner Text; Entities überleben den Roundtrip.
     assert.ok(htmlErgebnis.includes(" javascript:alert(1) &amp; Ende"), htmlErgebnis);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: Verfassen-Tastatur und Betreff-Rückfrage`, async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const gesendet = () => page.evaluate(() => window.testAufrufe.filter(a => a.command === "mail_senden").length);
+    await page.goto(base + "/verfassen.html");
+    await page.waitForSelector("#signatur-block");
+    // Enter in An springt weiter, ohne zu senden; Enter im Betreff geht in den Text.
+    await page.locator('input[name="an"]').fill("anna@example.org");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.name), "cc");
+    await page.locator('input[name="betreff"]').focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "verfassen-editor");
+    assert.equal(await gesendet(), 0);
+    // Strg+Enter ohne Betreff: Rückfrage, bei „Abbrechen“ wird nichts gesendet.
+    let frage = "";
+    page.once("dialog", d => { frage = d.message(); d.dismiss(); });
+    await page.keyboard.press("Control+Enter");
+    await page.waitForTimeout(200);
+    assert.match(frage, /keinen Betreff/);
+    assert.equal(await gesendet(), 0);
+    // Mit Betreff sendet Strg+Enter.
+    await page.locator('input[name="betreff"]').fill("Hallo");
+    await page.locator("#verfassen-editor").focus();
+    await page.keyboard.press("Control+Enter");
+    await page.waitForFunction(() => window.testAufrufe.some(a => a.command === "mail_senden"));
     assert.deepEqual(errors, []);
   });
 }

@@ -337,6 +337,8 @@ textarea:focus-visible {
 .konto-icon {
   position: relative;
   display: inline-flex;
+  flex-direction: column;
+  align-items: center;
   padding: 3px;
   border: none;
   background: none;
@@ -346,20 +348,23 @@ textarea:focus-visible {
     background 0.15s,
     box-shadow 0.15s;
 }
-.konto-icon:hover {
-  background: var(--bg-hover);
-  box-shadow: 0 0 0 2px var(--bg-aktiv);
+/* Ring und Hover liegen am Kreis selbst (nicht am Knopf): Mit dem
+   Kontonamen darunter ist der Knopf höher als breit und der Ring würde oval. */
+.konto-icon:hover .avatar-konto {
+  outline: 2px solid var(--bg-aktiv);
+  outline-offset: 3px;
 }
 /* Ring, Aktiv-Balken und Abzeichen tragen die Farbe des jeweiligen
    Kontos (per JS gesetzt) — unabhängig davon, welches Konto aktiv ist. */
-.konto-icon.aktiv {
-  box-shadow: 0 0 0 2px var(--konto-farbe, var(--akzent));
+.konto-icon.aktiv .avatar-konto {
+  outline: 2px solid var(--konto-farbe, var(--akzent));
+  outline-offset: 3px;
 }
 .konto-icon.aktiv::before {
   content: "";
   position: absolute;
   left: -10px;
-  top: 50%;
+  top: 22px; /* Mitte des Kreises, nicht des Knopfes (Name darunter) */
   transform: translateY(-50%);
   width: 3px;
   height: 20px;
@@ -370,8 +375,22 @@ textarea:focus-visible {
 .konto-icon.wird-gezogen {
   opacity: 0.4;
 }
-.konto-icon.ablage {
-  box-shadow: 0 0 0 2px var(--akzent);
+.konto-icon.ablage .avatar-konto {
+  outline: 2px solid var(--akzent);
+  outline-offset: 3px;
+}
+
+/* Dezenter Kontoname unter dem Icon, wenn mehrere Konten dieselbe Domain
+   (und damit dasselbe Favicon) haben. */
+.konto-icon-name {
+  max-width: 52px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--text-muted);
 }
 
 .konto-icon-abzeichen {
