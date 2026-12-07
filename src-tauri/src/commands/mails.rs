@@ -676,6 +676,108 @@ async fn mails_loeschen_intern(
     Ok(LoeschErgebnis { geloeschte, fehler })
 }
 
+/// Verschiebt Mails (Rechtsklick → „Verschieben“) in einen anderen Ordner
+/// desselben Kontos. Mails, die schon im Zielordner liegen, bleiben unberührt.
+#[tauri::command]
+pub async fn mails_verschieben(
+    app: AppHandle,
+    zustand: State<'_, AppZustand>,
+    mail_ids: Vec<i64>,
+    ziel_ordner_id: i64,
+) -> Result<LoeschErgebnis, String> {
+    mails_verschieben_intern(&app, &zustand, &mail_ids, ziel_ordner_id)
+        .await
+        .map_err(|f| als_meldung(&f))
+}
+
+async fn mails_verschieben_intern(
+    app: &AppHandle,
+    zustand: &AppZustand,
+    mail_ids: &[i64],
+    ziel_ordner_id: i64,
+) -> Result<LoeschErgebnis> {
+    let ziel = mit_db(zustand, |conn| db::ordner_holen(conn, ziel_ordner_id))?
+        .ok_or_else(|| anyhow!("Der Zielordner ist nicht (mehr) vorhanden"))?;
+
+    // Gruppen je Quellordner: pro Gruppe genügt eine Verbindung.
+    let mut gruppen: Vec<(Ordner, Vec<MailKopf>)> = Vec::new();
+    let mut fehler: Vec<i64> = Vec::new();
+    for &mail_id in mail_ids {
+        let (mail, ordner, _) = match mail_kontext(zustand, mail_id) {
+            Ok(kontext) => kontext,
+            Err(_) => {
+                fehler.push(mail_id);
+                continue;
+            }
+        };
+        if ordner.konto_id != ziel.konto_id {
+            return Err(anyhow!(
+                "Mails können nur innerhalb desselben Kontos verschoben werden"
+            ));
+        }
+        if ordner.id == ziel.id {
+            continue;
+        }
+        match gruppen.iter_mut().find(|(o, _)| o.id == ordner.id) {
+            Some((_, mails)) => mails.push(mail),
+            None => gruppen.push((ordner, vec![mail])),
+        }
+    }
+    if gruppen.is_empty() {
+        return Ok(LoeschErgebnis {
+            geloeschte: Vec::new(),
+            fehler,
+        });
+    }
+
+    let konto = konto_laden(zustand, ziel.konto_id)?;
+    let mut verschobene: Vec<i64> = Vec::new();
+    for (quelle, mails) in &gruppen {
+        let uids: Vec<u32> = mails.iter().map(|mail| mail.uid).collect();
+        let ids: Vec<i64> = mails.iter().map(|mail| mail.id).collect();
+        let server_ok = async {
+            let mut verbindung = verbindung_zum_konto(&konto).await?;
+            verbindung.ordner_waehlen(&quelle.name).await?;
+            verbindung.mehrere_verschieben(&uids, &ziel.name).await?;
+            if let Err(warnung) = ordner_synchronisieren(app, zustand, &mut verbindung, &ziel).await
+            {
+                tracing::warn!(
+                    "Zielordner-Abgleich nach dem Verschieben fehlgeschlagen: {warnung:#}"
+                );
+            }
+            verbindung.abmelden().await;
+            Result::<()>::Ok(())
+        }
+        .await;
+        if let Err(f) = &server_ok {
+            tracing::warn!("Mails verschieben fehlgeschlagen: {f:#}");
+        }
+        if server_ok.is_err()
+            || mit_db(zustand, |conn| db::mails_ids_entfernen(conn, &ids)).is_err()
+        {
+            fehler.extend(ids);
+            continue;
+        }
+        verschobene.extend(ids);
+        let _ = app.emit(
+            "mails:neu",
+            MailsNeu {
+                ordner_id: quelle.id,
+            },
+        );
+    }
+
+    tracing::info!(
+        anzahl = verschobene.len(),
+        fehler = fehler.len(),
+        "Mails verschoben"
+    );
+    Ok(LoeschErgebnis {
+        geloeschte: verschobene,
+        fehler,
+    })
+}
+
 async fn mail_loeschen_intern(app: &AppHandle, zustand: &AppZustand, mail_id: i64) -> Result<()> {
     let (mail, ordner, konto) = mail_kontext(zustand, mail_id)?;
     let alle_ordner = mit_db(zustand, |conn| db::ordner_liste(conn, konto.id))?;

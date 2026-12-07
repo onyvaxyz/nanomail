@@ -162,6 +162,7 @@ pub fn run() {
             commands::mail_einladung_uebernehmen,
             commands::mail_loeschen,
             commands::mails_loeschen,
+            commands::mails_verschieben,
             commands::mail_bilder_laden,
             commands::mail_bild_quelle_erlauben,
             commands::anhang_speichern,

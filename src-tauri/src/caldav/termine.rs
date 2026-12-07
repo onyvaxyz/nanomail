@@ -742,11 +742,15 @@ fn regel_zeilen(ics: &str, uid: &str) -> Result<String> {
     let mut beste: Option<Vec<String>> = None;
     let mut aktuelle: Option<Vec<String>> = None;
     let mut block_passt = true;
+    // Tiefe verschachtelter Komponenten (z. B. VALARM) im aktuellen VEVENT:
+    // deren Zeilen (eigene UID!) gehören nicht zum Termin.
+    let mut tiefe = 0usize;
 
     for zeile in &entfaltet {
         if zeile.eq_ignore_ascii_case("BEGIN:VEVENT") {
             aktuelle = Some(Vec::new());
             block_passt = uid.is_empty();
+            tiefe = 0;
             continue;
         }
         if zeile.eq_ignore_ascii_case("END:VEVENT") {
@@ -760,6 +764,17 @@ fn regel_zeilen(ics: &str, uid: &str) -> Result<String> {
         let Some(block) = aktuelle.as_mut() else {
             continue;
         };
+        if zeile.to_ascii_uppercase().starts_with("BEGIN:") {
+            tiefe += 1;
+            continue;
+        }
+        if zeile.to_ascii_uppercase().starts_with("END:") {
+            tiefe = tiefe.saturating_sub(1);
+            continue;
+        }
+        if tiefe > 0 {
+            continue;
+        }
         let name = zeile
             .split([';', ':'])
             .next()
@@ -1180,6 +1195,17 @@ mod tests {
         assert_eq!(termine.len(), 3);
         assert_eq!(termine[0].beginn, utc("2026-07-01T06:00:00Z"));
         assert_eq!(termine[2].beginn, utc("2026-07-03T06:00:00Z"));
+    }
+
+    #[test]
+    fn erinnerung_mit_eigener_uid_stoert_die_regel_nicht() {
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:abc\r\n\
+             DTSTART:20260704T080000Z\r\nDTEND:20260704T090000Z\r\nSUMMARY:Rasen\r\n\
+             RRULE:FREQ=WEEKLY\r\nBEGIN:VALARM\r\nUID:andere\r\nACTION:DISPLAY\r\n\
+             TRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let von = 1_782_000_000; // Juni 2026
+        let t = expandiere(ics, von, von + 40 * 86400).unwrap();
+        assert!(t.len() >= 4);
     }
 
     #[test]

@@ -803,6 +803,7 @@ function kontextmenuZeigen(ereignis, mail) {
       void ausgewaehlteLoeschen();
     });
     menu.appendChild(bulk);
+    verschiebenMenueEintrag(menu, [...zustand.auswahl.values()]);
   } else {
   const knopf = document.createElement("button");
   knopf.type = "button";
@@ -829,6 +830,7 @@ function kontextmenuZeigen(ereignis, mail) {
     mailAusListeLoeschen(mail);
   });
   menu.appendChild(loeschKnopf);
+  verschiebenMenueEintrag(menu, [mail]);
   }
 
   // Am Zeiger öffnen, aber nie über den Fensterrand hinausragen.
@@ -836,6 +838,68 @@ function kontextmenuZeigen(ereignis, mail) {
   const kasten = menu.getBoundingClientRect();
   menu.style.left = `${Math.min(ereignis.clientX, window.innerWidth - kasten.width - 8)}px`;
   menu.style.top = `${Math.min(ereignis.clientY, window.innerHeight - kasten.height - 8)}px`;
+}
+
+/// „Verschieben“ im Kontextmenü: Klick klappt die Ordner des Kontos auf
+/// (ohne den Ordner, in dem die Mails schon liegen).
+function verschiebenMenueEintrag(menu, mails) {
+  const quellen = new Set(mails.map((m) => m.ordner_id));
+  const konto = [...zustand.ordnerJeKonto.values()].find((liste) =>
+    liste.some((o) => o.id === mails[0].ordner_id),
+  );
+  const ziele = (konto || []).filter((o) => !(quellen.size === 1 && quellen.has(o.id)));
+  if (ziele.length === 0) return;
+
+  const knopf = document.createElement("button");
+  knopf.type = "button";
+  knopf.appendChild(icon("folder-simple"));
+  knopf.append(mails.length > 1 ? `${mails.length} Mails verschieben` : "Verschieben");
+  knopf.appendChild(icon("caret-down"));
+  const liste = document.createElement("div");
+  liste.className = "kontextmenu-unterliste versteckt";
+  for (const ordner of ziele) {
+    const ziel = document.createElement("button");
+    ziel.type = "button";
+    ziel.appendChild(icon(ordnerIconName(ordner)));
+    ziel.append(ordner.anzeige_name);
+    ziel.addEventListener("click", () => {
+      kontextmenuSchliessen();
+      void mailsVerschieben(mails, ordner);
+    });
+    liste.appendChild(ziel);
+  }
+  knopf.addEventListener("click", (ereignis) => {
+    ereignis.stopPropagation(); // Menü offen lassen
+    liste.classList.toggle("versteckt");
+    // Wächst das Menü über den Fensterrand, wieder hineinschieben.
+    const kasten = menu.getBoundingClientRect();
+    const unten = window.innerHeight - kasten.bottom - 8;
+    if (unten < 0) menu.style.top = `${Math.max(8, kasten.top + unten)}px`;
+  });
+  menu.append(knopf, liste);
+}
+
+/// Verschiebt Mails in einen anderen Ordner desselben Kontos.
+async function mailsVerschieben(mails, ziel) {
+  const ids = mails.map((m) => m.id);
+  status(`${anzahlText(ids.length, "Mail wird", "Mails werden")} nach „${ziel.anzeige_name}“ verschoben …`);
+  try {
+    const ergebnis = await invoke("mails_verschieben", { mailIds: ids, zielOrdnerId: ziel.id });
+    auswahlLeeren();
+    if (zustand.aktiveMailId !== null && ergebnis.geloeschte.includes(zustand.aktiveMailId)) {
+      zustand.aktiveMailId = null;
+      lesebereichLeeren();
+    }
+    await listeNeuLaden();
+    kontenAnzeigen();
+    if (ergebnis.fehler.length === 0) {
+      status(`✓ ${anzahlText(ergebnis.geloeschte.length, "Mail", "Mails")} nach „${ziel.anzeige_name}“ verschoben.`, "ok");
+    } else {
+      status(`✗ ${ergebnis.fehler.length} von ${ids.length} Mails konnten nicht verschoben werden.`, "fehler");
+    }
+  } catch (fehler) {
+    status(`✗ ${fehler}`, "fehler");
+  }
 }
 
 function kontextmenuSchliessen() {
@@ -1072,6 +1136,18 @@ function auswahlUmschalten(mail, eintrag) {
     eintrag.classList.add("ausgewaehlt");
   }
 }
+
+/// „Alle auswählen“: markiert alle geladenen Einträge der Liste; sind
+/// schon alle markiert, hebt ein erneuter Klick die Auswahl auf.
+el("alle-auswaehlen-knopf").addEventListener("click", () => {
+  const eintraege = [...document.querySelectorAll(".mail-eintrag")].filter((e) => e._mail);
+  if (eintraege.length === 0) return;
+  if (eintraege.every((e) => zustand.auswahl.has(e._mail.id))) return auswahlLeeren();
+  for (const eintrag of eintraege) {
+    zustand.auswahl.set(eintrag._mail.id, eintrag._mail);
+    eintrag.classList.add("ausgewaehlt");
+  }
+});
 
 function auswahlLeeren() {
   zustand.auswahl.clear();

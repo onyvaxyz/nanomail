@@ -448,5 +448,6 @@ Vorschau-/Schnipseltext in der Mail-Liste,
 M6-Freigabe nach Praxistest, Bearbeiten von Wiederholungstermin-Serien,
 automatische Übernahme von Zu-/Absage-Mails in den Teilnehmerstatus,
 Wochen-/Tagesansicht im Kalender (bewusst weggelassen),
-Archivieren/Markieren/Verschieben in beliebige Ordner,
+Archivieren/Markieren,
 Anhänge direkt aus der Mail öffnen (Speichern geht bereits).
+| 2026-12-07 | Mails per Rechtsklick → „Verschieben“ in jeden Ordner desselben Kontos verschieben (auch mehrere markierte gemeinsam); neuer Knopf „Alle auswählen“ über der Mail-Liste (markiert die geladenen Mails). |

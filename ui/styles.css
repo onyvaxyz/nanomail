@@ -1019,6 +1019,18 @@ textarea:focus-visible {
   background: var(--bg-hover);
   color: var(--text-hell);
 }
+.kontextmenu button .ph-caret-down {
+  margin-left: auto;
+}
+.kontextmenu-unterliste {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 2px 0 2px 12px;
+  border-left: 1px solid var(--border);
+}
+.kontextmenu-unterliste.versteckt {
+  display: none;
+}
 .kontextmenu button i {
   font-size: 17px;
   color: var(--text-leise);
