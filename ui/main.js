@@ -450,6 +450,12 @@ function ordnerPillenAnzeigen() {
     if (ordner.id === zustand.aktiverOrdnerId) pille.classList.add("aktiv");
     pille.appendChild(icon(ordnerIconName(ordner)));
     pille.title = ordner.anzeige_name;
+    if (ordner.ungelesen > 0 && !["papierkorb", "entwuerfe", "gesendet"].includes(ordner.rolle)) {
+      const abzeichen = document.createElement("span");
+      abzeichen.className = "ordner-abzeichen";
+      abzeichen.textContent = ordner.ungelesen > 99 ? "99+" : String(ordner.ungelesen);
+      pille.appendChild(abzeichen);
+    }
     pille.setAttribute("aria-label", ordner.anzeige_name);
     pille.addEventListener("click", () => ordnerOeffnen(zustand.aktivesKontoId, ordner.id));
     pillen.appendChild(pille);

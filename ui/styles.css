@@ -544,6 +544,25 @@ textarea:focus-visible {
 .ordner-pille i {
   font-size: 19px;
 }
+.ordner-pille {
+  position: relative;
+}
+.ordner-abzeichen {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--akzent);
+  color: var(--bg-window);
+  font-family: var(--schrift-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
 
 .mailliste-konto-zeile {
   display: flex;
