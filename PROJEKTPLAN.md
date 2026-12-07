@@ -339,6 +339,7 @@ M5: schreibend umgesetzt).
 | 2026-09-24 | **Listen-/Rechtschreib-Nachtrag (wartet auf Praxistest):** Listen erzeugen im Versand wieder gültige Absätze und Zeilenumbrüche; das lokale WebKit-Wörterbuch markiert Tippfehler direkt im Verfassen-Fenster. |
 | 2026-09-28 | **Alltags-Fixes:** (1) Favicon-Abruf fragt zuerst die Absender-Website selbst ab (`favicon.ico`), Google nur noch als Fallback — Googles Zwischen-Cache lieferte wochenlang alte Icons (z. B. milchbüechli24). Gespeicherte Avatar-Bilder werden einmalig verworfen und neu geladen (Migration 18). (2) Nackte HTTP(S)-Links in HTML-Mails werden vom Frontend klickbar gemacht (Magic-Link-Mails wie die von milchbüechli24 liefern die URL als reinen Text statt als Link). |
 | 2026-09-29 | **Favicon-Rückbau:** Der direkte `favicon.ico`-Abruf ist wieder zurückgenommen — viele Websites liefern dort nur eine Standard-Grafik (z. B. das WordPress-Logo statt des echten Seiten-Icons), und medium.com liefert derzeit eine defekte Datei; solche Bilder wurden zudem 30 Tage lang gecacht. Wieder Gravatar → Google-Dienst als einzige Quellen; Migration 19 verwirft die falsch geladenen Avatar-Bilder einmalig. |
+| 2026-12-07 | Mails per Rechtsklick → „Verschieben“ in jeden Ordner desselben Kontos verschieben (auch mehrere markierte gemeinsam); neuer Knopf „Alle auswählen“ über der Mail-Liste (markiert die geladenen Mails). |
 
 ## So testest du den aktuellen Stand (M6-Praxistest)
 
@@ -450,4 +451,3 @@ automatische Übernahme von Zu-/Absage-Mails in den Teilnehmerstatus,
 Wochen-/Tagesansicht im Kalender (bewusst weggelassen),
 Archivieren/Markieren,
 Anhänge direkt aus der Mail öffnen (Speichern geht bereits).
-| 2026-12-07 | Mails per Rechtsklick → „Verschieben“ in jeden Ordner desselben Kontos verschieben (auch mehrere markierte gemeinsam); neuer Knopf „Alle auswählen“ über der Mail-Liste (markiert die geladenen Mails). |
