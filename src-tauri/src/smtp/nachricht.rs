@@ -295,14 +295,29 @@ pub fn weiterleit_betreff(betreff: &str) -> String {
     }
 }
 
-/// Zitatblock: „Am {Datum} schrieb {Von}:“ + jede Zeile mit „> “.
+/// Entfernt die „>“-Zitatmarken (auch verschachtelt: „>>> “) am Zeilenanfang.
+fn zitatmarken_entfernen(text: &str) -> String {
+    text.lines()
+        .map(|zeile| {
+            if zeile.trim_start().starts_with('>') {
+                zeile.trim_start_matches(['>', ' '])
+            } else {
+                zeile
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Zitatblock: Trennlinie, „Am {Datum} schrieb {Von}:“ und der Originaltext
+/// ohne „>“-Marken.
 pub fn zitat_block(datum: Option<i64>, von: &str, text: &str) -> String {
     let wann = datum
         .and_then(|ts| Local.timestamp_opt(ts, 0).single())
         .map(|zeit| zeit.format("%d.%m.%Y um %H:%M").to_string())
         .unwrap_or_else(|| "unbekanntem Datum".to_string());
-    let zitat: String = text.lines().map(|zeile| format!("> {zeile}\n")).collect();
-    format!("\n\nAm {wann} schrieb {von}:\n{zitat}")
+    let zitat = zitatmarken_entfernen(text);
+    format!("\n\n────────────────────\nAm {wann} schrieb {von}:\n\n{zitat}\n")
 }
 
 /// Kopfblock für weitergeleitete Nachrichten (statt „> “-Zitat).
@@ -319,7 +334,8 @@ pub fn weiterleit_block(
         .unwrap_or_else(|| "unbekannt".to_string());
     format!(
         "\n\n---------- Weitergeleitete Nachricht ----------\n\
-         Von: {von}\nDatum: {wann}\nBetreff: {betreff}\nAn: {an}\n\n{text}"
+         Von: {von}\nDatum: {wann}\nBetreff: {betreff}\nAn: {an}\n\n{}",
+        zitatmarken_entfernen(text)
     )
 }
 
@@ -568,10 +584,13 @@ mod tests {
     }
 
     #[test]
-    fn zitat_setzt_von_und_groesser_zeichen() {
+    fn zitat_entfernt_groesser_zeichen_und_setzt_trennlinie() {
         let zitat = zitat_block(Some(1_783_065_600), "Anna", "Zeile 1\nZeile 2");
         assert!(zitat.contains("schrieb Anna:"));
-        assert!(zitat.contains("> Zeile 1\n> Zeile 2\n"));
+        assert!(zitat.contains("────"));
+        assert!(zitat.contains("\n\nZeile 1\nZeile 2\n"));
+        let alt = zitat_block(None, "Anna", "> a\n>>> b\n>> \nc > d");
+        assert!(alt.contains("\n\na\nb\n\nc > d\n"));
         // Datum wird formatiert (Zeitzone des Rechners, daher nur Datumsteil prüfen)
         assert!(zitat.contains(".2026 um "));
     }
